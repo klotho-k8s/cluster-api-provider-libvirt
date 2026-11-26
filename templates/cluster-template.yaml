@@ -1,0 +1,90 @@
+# Flat, single-node Cluster API topology for the libvirt infrastructure provider.
+#
+# This is the EXPERIMENTAL single-node dev layout: one control-plane VM, no
+# workers, on one libvirt/KVM host. The control plane endpoint is NOT provisioned
+# by this provider (there is no load balancer): set ${CONTROL_PLANE_ENDPOINT_HOST}
+# to the address the single control-plane VM will have (klotho sets this from the
+# hand-booted bootstrap node) or a static address you manage. Values in ${...} are
+# substituted by `clusterctl generate cluster`.
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1
+kind: LibvirtCluster
+metadata:
+  name: ${CLUSTER_NAME}
+  namespace: ${NAMESPACE}
+spec:
+  # libvirtd connection URI. Examples:
+  #   qemu+tcp://host/system            (no TLS; dev only)
+  #   qemu+tls://host:16514/system      (TLS client certs via secretRef)
+  #   qemu+ssh://user@host/system       (SSH key via secretRef)
+  #   qemu:///system                    (local socket, controller on the host)
+  connectionURI: ${LIBVIRT_URI}
+  # Optional Secret (same namespace) with TLS PKI (cacert.pem, clientcert.pem,
+  # clientkey.pem) or an SSH key (id_ed25519 / id_rsa) and known_hosts.
+  # secretRef:
+  #   name: ${CLUSTER_NAME}-libvirt-creds
+  controlPlaneEndpoint:
+    host: ${CONTROL_PLANE_ENDPOINT_HOST}
+    port: 6443
+---
+apiVersion: cluster.x-k8s.io/v1beta2
+kind: Cluster
+metadata:
+  name: ${CLUSTER_NAME}
+  namespace: ${NAMESPACE}
+spec:
+  clusterNetwork:
+    pods:
+      cidrBlocks:
+        - 192.168.0.0/16
+  infrastructureRef:
+    apiGroup: infrastructure.cluster.x-k8s.io
+    kind: LibvirtCluster
+    name: ${CLUSTER_NAME}
+  controlPlaneRef:
+    apiGroup: controlplane.cluster.x-k8s.io
+    kind: KubeadmControlPlane
+    name: ${CLUSTER_NAME}-control-plane
+---
+apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1
+kind: LibvirtMachineTemplate
+metadata:
+  name: ${CLUSTER_NAME}-control-plane
+  namespace: ${NAMESPACE}
+spec:
+  template:
+    spec:
+      # Name of a cloud-init enabled qcow2 base image volume in the storage pool.
+      image: ${LIBVIRT_IMAGE}
+      storagePool: ${LIBVIRT_POOL:=default}
+      network:
+        name: ${LIBVIRT_NETWORK:=default}
+        type: network
+      cpuCount: 2
+      memoryMiB: 4096
+---
+apiVersion: controlplane.cluster.x-k8s.io/v1beta2
+kind: KubeadmControlPlane
+metadata:
+  name: ${CLUSTER_NAME}-control-plane
+  namespace: ${NAMESPACE}
+spec:
+  replicas: 1
+  version: ${KUBERNETES_VERSION}
+  machineTemplate:
+    infrastructureRef:
+      apiGroup: infrastructure.cluster.x-k8s.io
+      kind: LibvirtMachineTemplate
+      name: ${CLUSTER_NAME}-control-plane
+  kubeadmConfigSpec:
+    initConfiguration:
+      nodeRegistration:
+        kubeletExtraArgs:
+          - name: provider-id
+            value: "libvirt://${LIBVIRT_HOST}/{{ ds.meta_data.instance_id }}"
+    clusterConfiguration: {}
+    joinConfiguration:
+      nodeRegistration:
+        kubeletExtraArgs:
+          - name: provider-id
+            value: "libvirt://${LIBVIRT_HOST}/{{ ds.meta_data.instance_id }}"

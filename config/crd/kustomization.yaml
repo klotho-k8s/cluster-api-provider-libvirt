@@ -1,0 +1,9 @@
+# This kustomization aggregates the generated CRDs. New kinds added under
+# config/crd/bases must be listed here.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - bases/infrastructure.cluster.x-k8s.io_libvirtclusters.yaml
+  - bases/infrastructure.cluster.x-k8s.io_libvirtclustertemplates.yaml
+  - bases/infrastructure.cluster.x-k8s.io_libvirtmachines.yaml
+  - bases/infrastructure.cluster.x-k8s.io_libvirtmachinetemplates.yaml

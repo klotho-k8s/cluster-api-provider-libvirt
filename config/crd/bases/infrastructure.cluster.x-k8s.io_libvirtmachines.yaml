@@ -1,0 +1,269 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.19.0
+  labels:
+    cluster.x-k8s.io/v1beta1: v1alpha1
+    cluster.x-k8s.io/v1beta2: v1alpha1
+  name: libvirtmachines.infrastructure.cluster.x-k8s.io
+spec:
+  group: infrastructure.cluster.x-k8s.io
+  names:
+    categories:
+    - cluster-api
+    kind: LibvirtMachine
+    listKind: LibvirtMachineList
+    plural: libvirtmachines
+    shortNames:
+    - lvm
+    singular: libvirtmachine
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - description: Cluster to which this LibvirtMachine belongs
+      jsonPath: .metadata.labels['cluster\.x-k8s\.io/cluster-name']
+      name: Cluster
+      type: string
+    - description: Machine ready status
+      jsonPath: .status.initialization.provisioned
+      name: Ready
+      type: string
+    - description: libvirt domain state
+      jsonPath: .status.vmState
+      name: State
+      type: string
+    - description: Provider ID
+      jsonPath: .spec.providerID
+      name: ProviderID
+      type: string
+    - description: Machine object which owns this LibvirtMachine
+      jsonPath: .metadata.ownerReferences[?(@.kind=="Machine")].name
+      name: Machine
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: LibvirtMachine is the Schema for the libvirtmachines API.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: spec is the LibvirtMachine spec.
+            properties:
+              cpuCount:
+                default: 2
+                description: cpuCount is the number of virtual CPUs assigned to the
+                  VM.
+                format: int32
+                minimum: 1
+                type: integer
+              diskSizeGiB:
+                description: |-
+                  diskSizeGiB optionally grows the qcow2 overlay's virtual capacity to this
+                  size (the guest still needs to grow its filesystem, which cloud-init's
+                  growpart/resizefs do by default). When zero, the overlay inherits the base
+                  image's virtual size.
+                format: int32
+                minimum: 0
+                type: integer
+              domainName:
+                description: |-
+                  domainName is the name the libvirt domain has (or will have). When set, the
+                  provider looks up an existing domain by this exact name and adopts it if it
+                  already exists; otherwise it defines one with this name. This is the key to
+                  the "boot node zero out of band, then let the provider adopt it" workflow
+                  (klotho hand-boots a "<cluster>-bootstrap" domain). When empty, the provider
+                  derives the name from the owning Machine's name.
+                maxLength: 100
+                type: string
+              image:
+                description: |-
+                  image is the name of the base cloud image volume, inside the storage pool,
+                  used as the backing file for the VM's qcow2 overlay disk. The volume must
+                  already exist in the pool; the provider does not download or build it. Use a
+                  cloud-init enabled qcow2 cloud image (for example an Ubuntu cloud image).
+                minLength: 1
+                type: string
+              memoryMiB:
+                default: 2048
+                description: memoryMiB is the memory of the VM, in MiB.
+                format: int32
+                minimum: 512
+                type: integer
+              network:
+                description: |-
+                  network selects the libvirt network the VM's virtio NIC attaches to.
+                  Defaults to the "default" NAT network.
+                properties:
+                  name:
+                    default: default
+                    description: |-
+                      name is the name of the libvirt virtual network (when type is "network",
+                      the default is the libvirt NAT network "default") or of the host bridge
+                      interface (when type is "bridge", for example "br0").
+                    maxLength: 63
+                    type: string
+                  type:
+                    default: network
+                    description: |-
+                      type selects how the NIC is attached: "network" (a libvirt virtual network,
+                      the default) or "bridge" (a host bridge).
+                    enum:
+                    - network
+                    - bridge
+                    type: string
+                type: object
+              providerID:
+                description: |-
+                  providerID is the libvirt domain identity formatted as
+                  libvirt://<host>/<domain-uuid>, where <host> is derived from the cluster
+                  connection URI and <domain-uuid> is the UUID libvirt assigns the domain. It
+                  is set by the controller once the domain exists.
+                type: string
+              storagePool:
+                default: default
+                description: |-
+                  storagePool is the libvirt storage pool that holds the base image and into
+                  which the per-VM qcow2 overlay and the cloud-init seed are created. Defaults
+                  to "default".
+                type: string
+            required:
+            - image
+            type: object
+          status:
+            description: status is the LibvirtMachine status.
+            properties:
+              addresses:
+                description: addresses contains the associated addresses for the libvirt
+                  domain.
+                items:
+                  description: MachineAddress contains information for the node's
+                    address.
+                  properties:
+                    address:
+                      description: address is the machine address.
+                      maxLength: 256
+                      minLength: 1
+                      type: string
+                    type:
+                      description: type is the machine address type, one of Hostname,
+                        ExternalIP, InternalIP, ExternalDNS or InternalDNS.
+                      enum:
+                      - Hostname
+                      - ExternalIP
+                      - InternalIP
+                      - ExternalDNS
+                      - InternalDNS
+                      type: string
+                  required:
+                  - address
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-type: atomic
+              adopted:
+                description: |-
+                  adopted is true when the domain backing this machine was pre-existing on the
+                  host and adopted by the provider rather than created by it.
+                type: boolean
+              conditions:
+                description: conditions defines current service state of the LibvirtMachine.
+                items:
+                  description: Condition contains details for one aspect of the current
+                    state of this API Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        lastTransitionTime is the last time the condition transitioned from one status to another.
+                        This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      maxLength: 32768
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        observedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    reason:
+                      description: |-
+                        reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                        Producers of specific condition types may define expected values and meanings for this field,
+                        and whether the values are considered a guaranteed API.
+                        The value should be a CamelCase string.
+                        This field may not be empty.
+                      maxLength: 1024
+                      minLength: 1
+                      pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      enum:
+                      - "True"
+                      - "False"
+                      - Unknown
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      maxLength: 316
+                      pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                maxItems: 32
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              initialization:
+                description: |-
+                  initialization provides observations of the LibvirtMachine initialization
+                  process. NOTE: fields in this struct are part of the Cluster API contract.
+                minProperties: 1
+                properties:
+                  provisioned:
+                    description: |-
+                      provisioned is true when the infrastructure provider reports that the
+                      Machine's infrastructure is fully provisioned.
+                      NOTE: this field is part of the Cluster API contract.
+                    type: boolean
+                type: object
+              vmState:
+                description: vmState is the last observed provider view of the domain
+                  state.
+                type: string
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

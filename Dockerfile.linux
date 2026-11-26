@@ -1,0 +1,23 @@
+# Build the manager as a Linux image for in-cluster deployment.
+#
+# The controller is pure Go. It talks to libvirtd over libvirt's remote wire
+# protocol using github.com/digitalocean/go-libvirt, which speaks that protocol
+# directly in Go (no cgo, no libvirt client library on the build or run host). So
+# CGO is off and the image is a static distroless binary.
+FROM golang:1.26 AS builder
+WORKDIR /workspace
+COPY go.mod go.mod
+COPY go.sum go.sum
+RUN go mod download
+COPY api/ api/
+COPY cmd/ cmd/
+COPY internal/ internal/
+COPY pkg/ pkg/
+ENV GOOS=linux GOARCH=amd64 CGO_ENABLED=0
+RUN go build -ldflags="-s -w" -o manager ./cmd/manager
+
+FROM gcr.io/distroless/static:nonroot
+WORKDIR /
+COPY --from=builder /workspace/manager /manager
+USER 65532:65532
+ENTRYPOINT ["/manager"]
