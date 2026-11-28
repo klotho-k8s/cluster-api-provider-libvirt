@@ -2,10 +2,10 @@
 #
 # This is the EXPERIMENTAL single-node dev layout: one control-plane VM, no
 # workers, on one libvirt/KVM host. The control plane endpoint is NOT provisioned
-# by this provider (there is no load balancer): set ${CONTROL_PLANE_ENDPOINT_HOST}
+# by this provider (there is no load balancer): set CONTROL_PLANE_ENDPOINT_HOST
 # to the address the single control-plane VM will have (klotho sets this from the
-# hand-booted bootstrap node) or a static address you manage. Values in ${...} are
-# substituted by `clusterctl generate cluster`.
+# hand-booted bootstrap node) or a static address you manage. The placeholder
+# values in this file are substituted by `clusterctl generate cluster`.
 ---
 apiVersion: infrastructure.cluster.x-k8s.io/v1alpha1
 kind: LibvirtCluster
@@ -72,17 +72,21 @@ spec:
   replicas: 1
   version: ${KUBERNETES_VERSION}
   machineTemplate:
-    infrastructureRef:
-      apiGroup: infrastructure.cluster.x-k8s.io
-      kind: LibvirtMachineTemplate
-      name: ${CLUSTER_NAME}-control-plane
+    spec:
+      infrastructureRef:
+        apiGroup: infrastructure.cluster.x-k8s.io
+        kind: LibvirtMachineTemplate
+        name: ${CLUSTER_NAME}-control-plane
   kubeadmConfigSpec:
     initConfiguration:
       nodeRegistration:
         kubeletExtraArgs:
           - name: provider-id
             value: "libvirt://${LIBVIRT_HOST}/{{ ds.meta_data.instance_id }}"
-    clusterConfiguration: {}
+    # clusterConfiguration is intentionally omitted: the KubeadmControlPlane CRD
+    # rejects an empty object (minProperties 1), and Cluster API injects the
+    # control plane endpoint and sensible defaults itself, so a single-node dev
+    # control plane needs nothing here.
     joinConfiguration:
       nodeRegistration:
         kubeletExtraArgs:

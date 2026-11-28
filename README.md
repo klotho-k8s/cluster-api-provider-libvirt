@@ -5,14 +5,17 @@ A [Cluster API](https://cluster-api.sigs.k8s.io/) infrastructure provider for
 into QEMU VMs on a libvirt host, delivering bootstrap data over a NoCloud
 cloud-init seed.
 
-> **⚠️ Experimental — single-node dev clusters.**
+> **⚠️ Experimental / alpha — single-node dev clusters.**
 > This provider is **experimental** and intended for local development. It is
 > **not** production-ready: no multi-host scheduling, no load balancer, no HA.
 > The agreed shape is a **flat, single control-plane-node cluster**. The
 > controller builds, unit tests, and implements the Cluster API v1beta2 provider
 > contract, and the libvirt client is written against the real
-> `github.com/digitalocean/go-libvirt` API — but an **end-to-end VM bring-up has
-> not yet been run on hardware**. See "Live-testing on a libvirt host" below.
+> `github.com/digitalocean/go-libvirt` API. A klotho-driven live run on real
+> qemu/KVM has **booted node zero, brought this controller (and the other three
+> Cluster API controllers) to Ready, and adopted the `LibvirtCluster`**; a full
+> `create → pivot → delete` on the current template is still being re-verified.
+> See "What is and is not verified" below.
 
 ## Why libvirt is the easy local-hypervisor provider
 
@@ -229,10 +232,18 @@ Dockerfile.linux              controller image
   and the unit tests — domain-XML generation, the cidata seed, adopt-by-name, and
   destroy-then-undefine teardown against a fake libvirt interface. No `libvirtd`
   is required for any of this.
-- **NOT yet verified on hardware:** actually defining and booting a domain,
-  cloud-init pickup of the uploaded seed, guest IP discovery, overlay/volume
-  lifecycle, and a full single-node cluster bring-up. Treat the libvirtd client
-  as a first, reviewable implementation.
+- **Exercised live (real qemu/KVM):** a klotho-driven run on a real libvirt/KVM
+  host booted **node zero**, brought all four Cluster API controllers — including
+  this libvirt infrastructure controller — to **Ready**, and the controller
+  **adopted the `LibvirtCluster`**. The provider has therefore run against real
+  `libvirtd`, not only the in-memory fake.
+- **Still being re-verified:** a full, unattended `create → pivot → delete` on
+  the current released `templates/cluster-template.yaml`. That template was just
+  corrected to the CAPI v1.12.9 KubeadmControlPlane v1beta2 contract (nested
+  `machineTemplate.spec.infrastructureRef`), and the complete lifecycle on the
+  shipped template is being re-run before it is signed off. Treat the provider as
+  **alpha**: real hardware has booted a node and the controller reconciles live,
+  but the end-to-end cluster lifecycle is not yet fully verified.
 
 ## Developing
 
